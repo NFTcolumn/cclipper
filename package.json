@@ -1,0 +1,22 @@
+{
+  "name": "cclipper",
+  "version": "1.0.0",
+  "description": "Clipboard manager CLI for macOS with Claude Code integration",
+  "type": "module",
+  "bin": {
+    "cclipper": "./src/index.js"
+  },
+  "scripts": {
+    "ui": "electron src/gui.cjs",
+    "ui:dev": "NODE_ENV=development electron src/gui.cjs"
+  },
+  "dependencies": {
+    "commander": "^11.0.0"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

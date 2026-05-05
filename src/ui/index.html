@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>cclipper</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #1e1e2e;
+    --surface: #2a2a3e;
+    --surface2:#313248;
+    --accent:  #7c6af7;
+    --accent2: #9d8fff;
+    --text:    #cdd6f4;
+    --dim:     #6c7086;
+    --border:  #313244;
+    --danger:  #f38ba8;
+    --yellow:  #f9e2af;
+    --green:   #a6e3a1;
+    --radius:  6px;
+  }
+
+  html, body {
+    width: 380px;
+    height: 520px;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+    -webkit-app-region: no-drag;
+  }
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 520px;
+  }
+
+  /* ── Header ─────────────────────────────────────────────── */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .search-wrap {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 8px;
+    color: var(--dim);
+    font-size: 12px;
+    pointer-events: none;
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 5px 8px 5px 26px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .search-input::placeholder { color: var(--dim); }
+  .search-input:focus { border-color: var(--accent); }
+
+  .gear-btn {
+    position: relative;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: color 0.15s, border-color 0.15s, background 0.15s;
+    white-space: nowrap;
+  }
+  .gear-btn:hover { color: var(--text); border-color: var(--accent); background: var(--surface2); }
+
+  /* ── Dropdown menu ─────────────────────────────────────── */
+  .dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 160px;
+    z-index: 100;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    overflow: hidden;
+  }
+  .dropdown.hidden { display: none; }
+
+  .dropdown-item {
+    display: block;
+    width: 100%;
+    padding: 8px 14px;
+    background: none;
+    border: none;
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .dropdown-item:hover { background: var(--surface2); }
+  .dropdown-item.danger { color: var(--danger); }
+
+  /* ── Tabs ───────────────────────────────────────────────── */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .tab-btn {
+    flex: 1;
+    padding: 7px 12px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+    letter-spacing: 0.02em;
+  }
+  .tab-btn.active {
+    color: var(--accent2);
+    border-bottom-color: var(--accent);
+  }
+  .tab-btn:hover:not(.active) { color: var(--text); }
+
+  /* ── List ───────────────────────────────────────────────── */
+  .list-container {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .list-container::-webkit-scrollbar { width: 4px; }
+  .list-container::-webkit-scrollbar-track { background: transparent; }
+  .list-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .list-container::-webkit-scrollbar-thumb:hover { background: var(--dim); }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--dim);
+    text-align: center;
+    padding: 20px;
+    gap: 8px;
+  }
+  .empty-state .empty-icon { font-size: 32px; opacity: 0.5; }
+  .empty-state .empty-title { font-size: 13px; color: var(--text); }
+  .empty-state .empty-hint { font-size: 11px; font-family: monospace; background: var(--surface); padding: 4px 8px; border-radius: 4px; margin-top: 4px; color: var(--accent2); }
+
+  /* ── History entry ──────────────────────────────────────── */
+  .entry {
+    display: flex;
+    align-items: center;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    gap: 6px;
+    cursor: pointer;
+    transition: background 0.1s;
+    position: relative;
+  }
+  .entry:hover { background: var(--surface); }
+  .entry:hover .entry-actions { opacity: 1; }
+  .entry.copied { background: rgba(166, 227, 161, 0.08); }
+  .entry.from-claude {
+    border-left: 2px solid var(--accent);
+    padding-left: 8px;
+  }
+  .claude-badge {
+    font-size: 10px;
+    background: rgba(124, 106, 247, 0.2);
+    color: var(--accent2);
+    border-radius: 3px;
+    padding: 1px 4px;
+    flex-shrink: 0;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .entry-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .entry-preview {
+    font-size: 12px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.5;
+  }
+
+  .entry-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 10px;
+    color: var(--dim);
+  }
+
+  .entry-meta .sep { opacity: 0.4; }
+
+  .entry-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    background: none;
+    border: none;
+    color: var(--dim);
+    cursor: pointer;
+    padding: 3px 5px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1;
+    transition: color 0.15s, background 0.1s;
+  }
+  .icon-btn:hover { color: var(--text); background: var(--surface2); }
+  .icon-btn.pin-btn.pinned { color: var(--yellow); opacity: 1; }
+  .icon-btn.delete-btn:hover { color: var(--danger); }
+
+  /* Always show pin if pinned */
+  .entry .pin-btn.pinned { opacity: 1; }
+
+  /* ── Snippets entry ─────────────────────────────────────── */
+  .snippet-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Toast ──────────────────────────────────────────────── */
+  .toast {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    background: var(--green);
+    color: #1e1e2e;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 14px;
+    border-radius: 20px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    z-index: 200;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ── Context menu ───────────────────────────────────────── */
+  .ctx-menu {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 160px;
+    z-index: 150;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    overflow: hidden;
+    display: none;
+  }
+  .ctx-menu.visible { display: block; }
+  .ctx-item {
+    display: block;
+    width: 100%;
+    padding: 8px 14px;
+    background: none;
+    border: none;
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .ctx-item:hover { background: var(--surface2); }
+
+  /* ── Highlight match ────────────────────────────────────── */
+  mark {
+    background: rgba(124, 106, 247, 0.35);
+    color: var(--accent2);
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" id="searchInput" type="text" placeholder="Search...">
+    </div>
+    <div style="position:relative;">
+      <button class="gear-btn" id="gearBtn">⚙ ▾</button>
+      <div class="dropdown hidden" id="dropdown">
+        <button class="dropdown-item danger" id="clearHistoryBtn">🗑 Clear History</button>
+        <button class="dropdown-item" id="startDaemonBtn">▶ Start Daemon</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tabHistory">History</button>
+    <button class="tab-btn" id="tabSnippets">Snippets</button>
+  </div>
+
+  <!-- List -->
+  <div class="list-container" id="listContainer"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">✓ Copied</div>
+
+<!-- Context menu -->
+<div class="ctx-menu" id="ctxMenu">
+  <button class="ctx-item" id="ctxSaveSnippet">💾 Save as snippet…</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── State ────────────────────────────────────────────────
+  let activeTab = 'history'; // 'history' | 'snippets'
+  let historyData = [];
+  let snippetsData = [];
+  let searchQuery = '';
+  let ctxEntryId = null;
+  let ctxEntryContent = null;
+
+  // ── DOM refs ─────────────────────────────────────────────
+  const listContainer = document.getElementById('listContainer');
+  const searchInput   = document.getElementById('searchInput');
+  const tabHistory    = document.getElementById('tabHistory');
+  const tabSnippets   = document.getElementById('tabSnippets');
+  const gearBtn       = document.getElementById('gearBtn');
+  const dropdown      = document.getElementById('dropdown');
+  const clearHistBtn  = document.getElementById('clearHistoryBtn');
+  const startDaemon   = document.getElementById('startDaemonBtn');
+  const toast         = document.getElementById('toast');
+  const ctxMenu       = document.getElementById('ctxMenu');
+  const ctxSaveSnip   = document.getElementById('ctxSaveSnippet');
+
+  // ── Helpers ──────────────────────────────────────────────
+  function timeAgo(iso) {
+    const d = new Date(iso);
+    const sec = Math.floor((Date.now() - d) / 1000);
+    if (sec < 60) return `${sec}s ago`;
+    if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+    return d.toLocaleDateString();
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function highlightMatch(text, query) {
+    if (!query) return escapeHtml(text);
+    const escaped = escapeHtml(text);
+    const q = escapeHtml(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return escaped.replace(new RegExp(q, 'gi'), m => `<mark>${m}</mark>`);
+  }
+
+  function previewText(content) {
+    return content.replace(/\n/g, ' ↵ ').replace(/\t/g, ' → ').trim();
+  }
+
+  let toastTimer = null;
+  function showToast(msg = '✓ Copied') {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1400);
+  }
+
+  // ── Copy helper ──────────────────────────────────────────
+  async function doCopy(content, rowEl) {
+    await window.api.copyToClipboard(content);
+    showToast('✓ Copied');
+    if (rowEl) {
+      rowEl.classList.add('copied');
+      setTimeout(() => rowEl.classList.remove('copied'), 600);
+    }
+  }
+
+  // ── Render ───────────────────────────────────────────────
+  function render() {
+    const q = searchQuery.toLowerCase();
+
+    if (activeTab === 'history') {
+      renderHistory(q);
+    } else {
+      renderSnippets(q);
+    }
+  }
+
+  function renderHistory(q) {
+    let entries = historyData;
+    if (q) {
+      entries = entries.filter(e => e.content.toLowerCase().includes(q));
+    }
+
+    if (entries.length === 0) {
+      if (historyData.length === 0) {
+        listContainer.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <div class="empty-title">No history yet</div>
+            <div style="color:var(--dim);font-size:11px;margin-top:4px;">Start the daemon to begin capturing clipboard</div>
+            <div class="empty-hint">cclipper start</div>
+          </div>`;
+      } else {
+        listContainer.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">No results for "${escapeHtml(q)}"</div></div>`;
+      }
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      row.className = 'entry';
+      row.dataset.id = entry.id;
+
+      const preview = previewText(entry.content);
+      const highlighted = highlightMatch(preview, q);
+      const chars = entry.content.length;
+      const pinClass = entry.pinned ? ' pinned' : '';
+      const isFromClaude = entry.source === 'claude';
+      if (isFromClaude) row.classList.add('from-claude');
+
+      const labelHtml = entry.label
+        ? `<span class="sep">·</span><span style="color:var(--accent2)">${escapeHtml(entry.label)}</span>`
+        : '';
+      const badgeHtml = isFromClaude ? `<span class="claude-badge">🤖 Claude</span>` : '';
+
+      row.innerHTML = `
+        <div class="entry-body">
+          <div class="entry-preview">${highlighted}</div>
+          <div class="entry-meta">
+            <span>${timeAgo(entry.ts)}</span>
+            <span class="sep">·</span>
+            <span>${chars.toLocaleString()} chars</span>
+            ${labelHtml}
+          </div>
+        </div>
+        ${badgeHtml}
+        <div class="entry-actions">
+          <button class="icon-btn pin-btn${pinClass}" title="${entry.pinned ? 'Unpin' : 'Pin'}">★</button>
+          <button class="icon-btn delete-btn" title="Delete">✕</button>
+        </div>`;
+
+      // Click body → copy
+      row.querySelector('.entry-body').addEventListener('click', () => doCopy(entry.content, row));
+
+      // Pin button
+      row.querySelector('.pin-btn').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const res = await window.api.pinEntry(entry.id);
+        if (res.ok) {
+          entry.pinned = res.pinned;
+          render();
+        }
+      });
+
+      // Delete button
+      row.querySelector('.delete-btn').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await window.api.deleteEntry(entry.id);
+        historyData = historyData.filter(x => x.id !== entry.id);
+        render();
+      });
+
+      // Right-click → context menu
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        ctxEntryId = entry.id;
+        ctxEntryContent = entry.content;
+        showCtxMenu(e.clientX, e.clientY);
+      });
+
+      frag.appendChild(row);
+    }
+
+    listContainer.innerHTML = '';
+    listContainer.appendChild(frag);
+  }
+
+  function renderSnippets(q) {
+    let snips = snippetsData;
+    if (q) {
+      snips = snips.filter(s =>
+        s.name.toLowerCase().includes(q) || s.content.toLowerCase().includes(q)
+      );
+    }
+
+    if (snips.length === 0) {
+      if (snippetsData.length === 0) {
+        listContainer.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">💾</div>
+            <div class="empty-title">No snippets saved</div>
+            <div style="color:var(--dim);font-size:11px;margin-top:4px;">Right-click a history entry to save as snippet</div>
+            <div class="empty-hint">cclipper save &lt;name&gt;</div>
+          </div>`;
+      } else {
+        listContainer.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">No results for "${escapeHtml(q)}"</div></div>`;
+      }
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const snip of snips) {
+      const row = document.createElement('div');
+      row.className = 'entry';
+
+      const preview = previewText(snip.content);
+      const highlightedName = highlightMatch(snip.name, q);
+      const highlightedPreview = highlightMatch(preview, q);
+
+      row.innerHTML = `
+        <div class="entry-body">
+          <div class="snippet-name">${highlightedName}</div>
+          <div class="entry-preview" style="margin-top:2px;">${highlightedPreview}</div>
+          <div class="entry-meta">
+            <span>${formatDate(snip.saved)}</span>
+            <span class="sep">·</span>
+            <span>${snip.content.length.toLocaleString()} chars</span>
+          </div>
+        </div>
+        <div class="entry-actions">
+          <button class="icon-btn" title="Copy" style="font-size:13px;">⎘</button>
+          <button class="icon-btn delete-btn" title="Delete">✕</button>
+        </div>`;
+
+      // Click body → copy
+      row.querySelector('.entry-body').addEventListener('click', () => doCopy(snip.content, row));
+      row.querySelector('.icon-btn:not(.delete-btn)').addEventListener('click', (e) => {
+        e.stopPropagation();
+        doCopy(snip.content, row);
+      });
+
+      // Delete
+      row.querySelector('.delete-btn').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await window.api.deleteSnippet(snip.name);
+        snippetsData = snippetsData.filter(x => x.name !== snip.name);
+        render();
+      });
+
+      frag.appendChild(row);
+    }
+
+    listContainer.innerHTML = '';
+    listContainer.appendChild(frag);
+  }
+
+  // ── Context menu ─────────────────────────────────────────
+  function showCtxMenu(x, y) {
+    ctxMenu.style.left = x + 'px';
+    ctxMenu.style.top  = y + 'px';
+    ctxMenu.classList.add('visible');
+  }
+
+  function hideCtxMenu() {
+    ctxMenu.classList.remove('visible');
+    ctxEntryId = null;
+    ctxEntryContent = null;
+  }
+
+  ctxSaveSnip.addEventListener('click', async () => {
+    hideCtxMenu();
+    if (!ctxEntryContent) return;
+    const name = prompt('Save as snippet — enter a name:');
+    if (!name || !name.trim()) return;
+    const res = await window.api.saveSnippet(name.trim(), ctxEntryContent);
+    if (res && res.ok) {
+      showToast('✓ Saved as snippet');
+      snippetsData = await window.api.getSnippets();
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!ctxMenu.contains(e.target)) hideCtxMenu();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      hideCtxMenu();
+      dropdown.classList.add('hidden');
+    }
+  });
+
+  // ── Gear / dropdown ──────────────────────────────────────
+  gearBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dropdown.classList.toggle('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!gearBtn.contains(e.target) && !dropdown.contains(e.target)) {
+      dropdown.classList.add('hidden');
+    }
+  });
+
+  clearHistBtn.addEventListener('click', async () => {
+    dropdown.classList.add('hidden');
+    if (!confirm('Clear all non-pinned history entries?')) return;
+    const res = await window.api.clearHistory();
+    if (res && res.ok) {
+      historyData = await window.api.getHistory();
+      render();
+      showToast('History cleared');
+    }
+  });
+
+  startDaemon.addEventListener('click', () => {
+    dropdown.classList.add('hidden');
+    showToast('Run: cclipper start');
+  });
+
+  // ── Tabs ─────────────────────────────────────────────────
+  tabHistory.addEventListener('click', () => {
+    activeTab = 'history';
+    tabHistory.classList.add('active');
+    tabSnippets.classList.remove('active');
+    searchInput.value = '';
+    searchQuery = '';
+    render();
+  });
+
+  tabSnippets.addEventListener('click', () => {
+    activeTab = 'snippets';
+    tabSnippets.classList.add('active');
+    tabHistory.classList.remove('active');
+    searchInput.value = '';
+    searchQuery = '';
+    render();
+  });
+
+  // ── Search ───────────────────────────────────────────────
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value.trim();
+    render();
+  });
+
+  // ── Live updates ─────────────────────────────────────────
+  window.api.onHistoryUpdate((data) => {
+    historyData = data;
+    if (activeTab === 'history') render();
+  });
+
+  window.api.onSnippetsUpdate((data) => {
+    snippetsData = data;
+    if (activeTab === 'snippets') render();
+  });
+
+  // ── Initial load ─────────────────────────────────────────
+  async function init() {
+    historyData  = await window.api.getHistory();
+    snippetsData = await window.api.getSnippets();
+    render();
+    searchInput.focus();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
